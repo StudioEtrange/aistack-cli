@@ -4,6 +4,7 @@ openchamber_init() {
 	export AISTACK_OPENCHAMBER_CONFIG_HOME="${OPENCHAMBER_DATA_DIR:-${HOME}/.config/openchamber}"
 	mkdir -p "${AISTACK_OPENCHAMBER_CONFIG_HOME}" || return $?
 	export AISTACK_OPENCHAMBER_CONFIG_FILE="${AISTACK_OPENCHAMBER_CONFIG_HOME}/settings.json"
+	export AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE="${AISTACK_OPENCHAMBER_CONFIG_HOME}/aistack_connected"
 	export OPENCHAMBER_FEAT_INSTALL_ROOT="${AISTACK_ISOLATED_ROOT}/openchamber"
 	mkdir -p "${OPENCHAMBER_FEAT_INSTALL_ROOT}"
 	
@@ -148,7 +149,16 @@ openchamber_launcher_and_context_files_manage() {
 			openchamber_context_file_generate_remove
             ;;
 		refresh_if_exists)
-			[ -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ] && ( openchamber_launcher_and_context_files_manage "delete"; openchamber_launcher_and_context_files_manage "create" )
+			(
+				if [ -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ]; then
+					openchamber_launcher_and_context_files_manage "delete"
+					openchamber_launcher_and_context_files_manage "create"
+				fi
+				# Desktop integration has a context but does not need a launcher.
+				if [ ! -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ] && [ -f "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ]; then
+					openchamber_context_file_generate
+				fi
+			)
 			;;
     esac
 }
@@ -156,21 +166,27 @@ openchamber_launcher_and_context_files_manage() {
 
 openchamber_context_file_generate() {
 	# GENERATE CONTEXT FILE ----
-	echo '#!/bin/sh' > "${AISTACK_OPENCHAMBER_CONTEXT_FILE}"
-	chmod +x "${AISTACK_OPENCHAMBER_CONTEXT_FILE}"
+	echo '#!/bin/sh' > "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" || return $?
+	chmod +x "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" || return $?
 
 	# VARIABLES
-	aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${AISTACK_OPENCHAMBER_CONTEXT_EXPORT_VARIABLES}"
+	aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${AISTACK_OPENCHAMBER_CONTEXT_EXPORT_VARIABLES}" || return $?
 	export OPENCHAMBER_DATA_DIR="${AISTACK_OPENCHAMBER_CONFIG_HOME}"
+	# env var to set ui password. Alternative to option --ui-password 
 	export OPENCHAMBER_UI_PASSWORD="${AISTACK_OPENCHAMBER_UI_PASSWORD}"
-	aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${AISTACK_OPENCHAMBER_CONTEXT_EXPORT_VARIABLES} OPENCHAMBER_DATA_DIR OPENCHAMBER_UI_PASSWORD"
+	aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${AISTACK_OPENCHAMBER_CONTEXT_EXPORT_VARIABLES} OPENCHAMBER_DATA_DIR OPENCHAMBER_UI_PASSWORD" || return $?
 
 	# PATH
 	local m r list_path
 	for r in ${AISTACK_OPENCHAMBER_RUNTIME_REQUIRED_IN_CONTEXT}; do list_path="$(aistack_component_get_search_path "runtime" "${r}" "VARIABLE_LIST") ${list_path}"; done
 	for m in ${AISTACK_OPENCHAMBER_MODULE_REQUIRED_IN_CONTEXT}; do list_path="$(aistack_component_get_search_path "module" "${m}" "VARIABLE_LIST") ${list_path}"; done
-	aistack_context_file_export_path "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${list_path}" "VARIABLE_LIST"
+	aistack_context_file_export_path "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "${list_path}" "VARIABLE_LIST" || return $?
 
+	if [ -f "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ] && [ -x "${AISTACK_OPENCODE_LAUNCHER_FILE}" ]; then
+		local OPENCODE_BINARY="${AISTACK_OPENCODE_LAUNCHER_FILE}"
+		aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "OPENCODE_BINARY" || return $?
+		aistack_context_file_export_path "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "AISTACK_OPENCODE_LAUNCHER_HOME" "VARIABLE_LIST" || return $?
+	fi
 }
 
 openchamber_context_file_generate_remove() {
@@ -207,8 +223,9 @@ openchamber_settings_configure() {
 
 openchamber_settings_remove() {
 	rm -Rf "$AISTACK_OPENCHAMBER_CONFIG_HOME"
+	openchamber_settings_ui_password_reset
+	openchamber_disconnect_aistack
 }
-
 
 openchamber_merge_config() {
     local file_to_merge="$1"
@@ -230,38 +247,30 @@ openchamber_set_config() {
 # integration  management -----------------
 openchamber_connect_to_aistack() {
 	local shell_name_list="${1:-current}"
-	local result
 
-	# generate openchamber context file
-	openchamber_context_file_generate || return $?
-	
-	# register a shell hook that loads the openchamber context file when openchamber desktop, web or ssh, launch a selected shell with its builtin terminal
-	# Load the OpenChamber context file when OPENCHAMBER_RUNTIME is setted in such process launched by OpenChamber.
-	# This allows for openchamber to use aistack managed tools and runtime
+	if ! opencode_is_installed; then
+		echo "ERROR: AIStack-managed OpenCode is not installed. Install OpenCode with: aistack oc install" >&2
+		return 1
+	fi
+
+	# register a shell hook that loads the openchamber context files when openchamber desktop, web or ssh, launch a selected shell
 	openchamber_context_load_register_for_shell "${shell_name_list}" || return $?
 
 	# OpenChamber VS Code extension does not set OPENCHAMBER_RUNTIME.
-	# openchamber vs code extension using the opencode launcher loads the OpenCode context file for the OpenCode server and its child processes.
+	# OpenChamber VS Code extension using the opencode launcher loads the OpenCode context file for the OpenCode server and its child processes.
 	# This allows for opencode used by openchamber to use aistack managed tools and runtime
 
-	# force openchamber to use opencode from aistack
-	if opencode_is_installed; then
-		# NOTE : to locate opencode binary we do prefer explicit settings in settings file over relying on OPENCODE_BINARY
-		# openchamber setting file shared setting used by Desktop, Web and the VS Code extension
-		openchamber_set_config "opencodeBinary" "\"${AISTACK_OPENCODE_LAUNCHER_FILE}\""
+	touch "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" || return $?
 
-		# configure openchamber vscode extension to use opencode launcher file
-		# for openchamber vscode extension "openchamber.opencodeBinary" vscode settings have priority over "opencodeBinary" regular openchamber config file
-		if [ -n "${AISTACK_VSCODE_CONFIG_FILE}" ]; then
-			vscode_set_config "openchamber\.opencodeBinary" "\"${AISTACK_OPENCODE_LAUNCHER_FILE}\""
-		fi
+	# The explicit OpenChamber setting takes precedence over OPENCODE_BINARY.
+	openchamber_set_config "opencodeBinary" "\"${AISTACK_OPENCODE_LAUNCHER_FILE}\"" || return $?
 
-		# TODO : this is not persitent ! need to redo it after each openchamber_launcher_and_context_files_manage call
-		# modify openchamber context file to inject opencode related variables and search PATH
-		export OPENCODE_BINARY="${AISTACK_OPENCODE_LAUNCHER_FILE}"
-		aistack_context_file_export_variables "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "OPENCODE_BINARY"
-		aistack_context_file_export_path "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" "AISTACK_OPENCODE_LAUNCHER_HOME" "VARIABLE_LIST"
+	# VS Code gives its extension setting priority over the shared setting.
+	if [ -n "${AISTACK_VSCODE_CONFIG_FILE}" ]; then
+		vscode_set_config "openchamber\.opencodeBinary" "\"${AISTACK_OPENCODE_LAUNCHER_FILE}\"" || return $?
 	fi
+
+	openchamber_context_file_generate
 }
 
 
@@ -269,15 +278,20 @@ openchamber_connect_to_aistack() {
 openchamber_disconnect_aistack() {
 	local shell_name_list="${1:-all}"
 	local name="aistack-openchamber-connect"
-	unregister_named_bloc_for_shell "${name}" "${shell_name_list}"
+	local result=0
 
-	openchamber_remove_config "opencodeBinary"
-	vscode_remove_config "openchamber\.opencodeBinary"
+	rm -f "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" || return $?
+	unregister_named_bloc_for_shell "${name}" "${shell_name_list}" || result=$?
+	openchamber_remove_config "opencodeBinary" || result=$?
+	vscode_remove_config "openchamber\.opencodeBinary" || result=$?
+	if [ -f "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" ] || [ -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ]; then
+		openchamber_context_file_generate || result=$?
+	fi
+	return "${result}"
 }
 
-# TODO what is this
-# allow to inject openchamber context files in shell launched by openchamber builtin terminal
-# env var OPENCHAMBER_RUNTIME allow to detect if the current shell was launched by openchamber (desktop, web or remote ssh)
+# hook to detect a shell launched by openchamber (desktop, web or remote ssh) using env var OPENCHAMBER_RUNTIME
+# and to inject into it AISTACK_GENERIC_CONTEXT_FILE and AISTACK_OPENCHAMBER_CONTEXT_FILE
 # OPENCHAMBER_RUNTIME is not documented, see https://github.com/search?q=repo%3Aopenchamber%2Fopenchamber+OPENCHAMBER_RUNTIME&type=code
 openchamber_context_load_register_for_shell() {
 	local name="aistack-openchamber-connect"
@@ -345,16 +359,22 @@ openchamber_settings_ui_password_create() {
 	password="$("${STELLA_API}" generate_password 12 "[:alnum:]")" || return $?
 	openchamber_settings_ui_password_set "${password}"
 	
-	echo "New UI password created : $password"
-
-	# each time a password is generated we need to refresh the launcher to update env vars
-    openchamber_launcher_and_context_files_manage
+	echo "New UI password created : ${password}"
 }
 
 openchamber_settings_ui_password_set() {
     local password="${1:-}"
-    echo "${password}" > "${AISTACK_OPENCHAMBER_UI_PASSWORD_FILE}"
-	export AISTACK_OPENCHAMBER_UI_PASSWORD="${password}"
+	if [ -n "${password}" ]; then
+		echo "${password}" > "${AISTACK_OPENCHAMBER_UI_PASSWORD_FILE}"
+		chmod 600 "${AISTACK_OPENCHAMBER_UI_PASSWORD_FILE}"
+		export AISTACK_OPENCHAMBER_UI_PASSWORD="${password}"
+	else
+		rm -f "${AISTACK_OPENCHAMBER_UI_PASSWORD_FILE}"
+		export AISTACK_OPENCHAMBER_UI_PASSWORD=""
+	fi
+
+	# each time a password is generated we need to refresh the launcher to update env vars
+    openchamber_launcher_and_context_files_manage
 }
 
 openchamber_settings_ui_password_get() {
@@ -412,5 +432,3 @@ openchamber_server_instance_reachable() {
 
 	return 0
 }
-
-

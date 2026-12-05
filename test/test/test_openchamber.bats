@@ -4,6 +4,8 @@ bats_load_library 'bats-support'
 setup() {
 	load 'stella_bats_helper.bash'
 	OCH_TEST_TMP="$(mktemp -d)"
+	STELLA_APP_WORK_ROOT="${OCH_TEST_TMP}/workspace"
+	export HOME="${OCH_TEST_TMP}/home"
 	AISTACK_ISOLATED_ROOT="${OCH_TEST_TMP}/isolated dependencies"
 	AISTACK_LAUNCHER_HOME="${OCH_TEST_TMP}/launchers"
 	AISTACK_CONTEXT_HOME="${OCH_TEST_TMP}/contexts"
@@ -11,19 +13,21 @@ setup() {
 	AISTACK_GENERIC_CONTEXT_ADD_RUNTIME="nodejs"
 	AISTACK_OPENCODE_LAUNCHER_HOME="${OCH_TEST_TMP}/opencode launcher"
 	AISTACK_OPENCODE_LAUNCHER_FILE="${AISTACK_OPENCODE_LAUNCHER_HOME}/opencode"
+	AISTACK_VSCODE_CONFIG_FILE="${OCH_TEST_TMP}/vscode/settings.json"
 	export OPENCHAMBER_DATA_DIR="${OCH_TEST_TMP}/config with spaces"
-	unset AISTACK_OPENCHAMBER_UI_PASSWORD AISTACK_OPENCHAMBER_TOOL_PATH OCH_TEST_EXIT
-	mkdir -p "${AISTACK_OPENCODE_LAUNCHER_HOME}"
+	unset AISTACK_OPENCHAMBER_UI_PASSWORD AISTACK_OPENCHAMBER_TOOL_PATH OCH_TEST_EXIT OPENCODE_BINARY
+	mkdir -p "${AISTACK_OPENCODE_LAUNCHER_HOME}" "${HOME}"
 	printf '%s\n' '#!/bin/sh' 'exit 0' > "${AISTACK_OPENCODE_LAUNCHER_FILE}"
 	chmod +x "${AISTACK_OPENCODE_LAUNCHER_FILE}"
 	printf '%s\n' '#!/bin/sh' 'export OCH_GENERIC_LOADED=yes' > "${AISTACK_GENERIC_CONTEXT_FILE}"
 	openchamber_init
+	opencode_is_installed() { return 0; }
 	aistack_runtime_is_detected() { return 0; }
 	aistack_runtime_require() { printf '%s\n' "${@}" >> "${OCH_TEST_TMP}/required-runtime"; }
 	node_isolated_package_install() {
 		printf '%s\n' "${@}" > "${OCH_TEST_TMP}/package"
 		mkdir -p "${1}/bin"
-		printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$PWD" "$OPENCHAMBER_UI_PASSWORD" "$OPENCHAMBER_DATA_DIR" "$OCH_GENERIC_LOADED"' 'command -v opencode || :' 'printf "arg:%s\n" "$@"' 'exit "${OCH_TEST_EXIT:-0}"' > "${1}/bin/openchamber"
+		printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$PWD" "$OPENCHAMBER_UI_PASSWORD" "$OPENCHAMBER_DATA_DIR" "$OCH_GENERIC_LOADED"' 'command -v opencode || :' 'printf "arg:%s\n" "$@"' 'printf "opencode-binary:%s\n" "$OPENCODE_BINARY"' 'exit "${OCH_TEST_EXIT:-0}"' > "${1}/bin/openchamber"
 		chmod +x "${1}/bin/openchamber"
 	}
 	node_isolated_package_uninstall() { printf '%s\n' "${@}" > "${OCH_TEST_TMP}/uninstalled"; }
@@ -112,21 +116,23 @@ och_test_prepare() {
 	assert_line --index 1 "${AISTACK_OPENCHAMBER_UI_PASSWORD}"
 	assert_line --index 2 "${AISTACK_OPENCHAMBER_CONFIG_HOME}"
 	assert_line --index 3 yes
-	assert_line --index 4 "${AISTACK_OPENCODE_LAUNCHER_FILE}"
-	assert_line --index 5 arg:tunnel
-	assert_line --index 6 'arg:argument with spaces'
+	assert_line arg:tunnel
+	assert_line 'arg:argument with spaces'
+	assert_line 'opencode-binary:'
+	refute_line "${AISTACK_OPENCODE_LAUNCHER_FILE}"
 }
 
-@test "openchamber up forwards a project folder and native options" {
+@test "openchamber up forwards native options without changing the working directory" {
 	och_test_prepare
-	mkdir -p "${OCH_TEST_TMP}/project with spaces"
-	run och_test_main up "${OCH_TEST_TMP}/project with spaces" -- --host 127.0.0.1 --port 3000
+	run och_test_main up --host 127.0.0.1 --port 3000
 	assert_success
-	assert_line "${OCH_TEST_TMP}/project with spaces"
+	assert_line --index 0 "${PWD}"
 	assert_line arg:serve
 	assert_line arg:--host
 	assert_line arg:127.0.0.1
+	assert_line arg:--port
 	assert_line arg:3000
+	refute_line arg:--
 }
 
 @test "openchamber lifecycle wrappers forward native options and exit status" {
@@ -153,7 +159,7 @@ och_test_prepare() {
 	assert_failure
 	assert_output --partial 'not installed'
 	openchamber_install
-	run och_test_main up "${OCH_TEST_TMP}/missing" -- --port 3000
+	run och_test_main launch "${OCH_TEST_TMP}/missing" -- --help
 	assert_failure
 	assert_output --partial 'not found'
 	usage() { :; }
@@ -197,6 +203,70 @@ och_test_prepare() {
 	openchamber_launcher_and_context_files_manage refresh_if_exists || :
 	[ -f "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" ]
 	[ ! -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ]
+}
+
+@test "openchamber connection survives launcher refresh and disconnect clears it immediately" {
+	och_test_prepare
+	run och_test_main connect bash
+	assert_success
+	[ -f "${OPENCHAMBER_DATA_DIR}/aistack_connected" ]
+	[ ! -s "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ]
+	assert_equal "$(json_get_key_from_file "${AISTACK_OPENCHAMBER_CONFIG_FILE}" opencodeBinary)" "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	assert_equal "$(vscode_get_config 'openchamber\.opencodeBinary')" "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	grep -Fq '# >>> aistack-openchamber-connect >>>' "${HOME}/.bashrc"
+	openchamber_launcher_and_context_files_manage refresh_if_exists
+	run env -i PATH=/usr/bin:/bin /bin/sh "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" --help
+	assert_success
+	assert_line "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	assert_line "opencode-binary:${AISTACK_OPENCODE_LAUNCHER_FILE}"
+
+	run och_test_main disconnect
+	assert_success
+	[ ! -e "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ]
+	run grep -Fq '# >>> aistack-openchamber-connect >>>' "${HOME}/.bashrc"
+	assert_failure 1
+	assert_equal "$(json_get_key_from_file "${AISTACK_OPENCHAMBER_CONFIG_FILE}" opencodeBinary)" ''
+	assert_equal "$(vscode_get_config 'openchamber\.opencodeBinary')" ''
+	run env -i PATH=/usr/bin:/bin /bin/sh "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" --help
+	assert_success
+	assert_line 'opencode-binary:'
+	refute_line "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	openchamber_launcher_and_context_files_manage refresh_if_exists
+	run env -i PATH=/usr/bin:/bin /bin/sh "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" --help
+	assert_success
+	assert_line 'opencode-binary:'
+	refute_line "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+}
+
+@test "openchamber desktop refresh keeps the connection while the OpenCode launcher is missing" {
+	run och_test_main connect bash
+	assert_success
+	[ -f "${AISTACK_OPENCHAMBER_CONTEXT_FILE}" ]
+	[ ! -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ]
+	chmod -x "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	openchamber_launcher_and_context_files_manage refresh_if_exists
+	[ -f "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ]
+	run grep -Fq 'OPENCODE_BINARY=' "${AISTACK_OPENCHAMBER_CONTEXT_FILE}"
+	assert_failure 1
+
+	chmod +x "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	openchamber_launcher_and_context_files_manage refresh_if_exists
+	[ ! -f "${AISTACK_OPENCHAMBER_LAUNCHER_FILE}" ]
+	run env -i PATH=/usr/bin:/bin OPENCHAMBER_RUNTIME=desktop /bin/sh -c '. "$1"; printf "%s\n" "$OPENCODE_BINARY"; command -v opencode' sh "${HOME}/.bashrc"
+	assert_success
+	assert_line --index 0 "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+	assert_line --index 1 "${AISTACK_OPENCODE_LAUNCHER_FILE}"
+}
+
+
+@test "openchamber connect fails when managed OpenCode is not installed" {
+	opencode_is_installed() { return 1; }
+	run och_test_main connect bash
+	assert_failure 1
+	assert_output --partial 'AIStack-managed OpenCode is not installed'
+	[ ! -e "${AISTACK_OPENCHAMBER_CONNECTION_TAG_FILE}" ]
+	[ ! -e "${HOME}/.bashrc" ]
+	[ ! -e "${AISTACK_OPENCHAMBER_CONFIG_FILE}" ]
 }
 
 @test "openchamber_server_instance_reachable accepts default and custom HTTP 200 addresses" {

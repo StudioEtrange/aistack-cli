@@ -197,14 +197,16 @@ setup() {
 
 @test "openchamber_context_load_register_for_shell separates blocks and remains idempotent" {
 	local test_home="${BATS_TEST_TMPDIR}/home"
+	local AISTACK_GENERIC_CONTEXT_FILE="/test/generic_context.sh"
+	local AISTACK_OPENCHAMBER_CONTEXT_FILE="/test/context.sh"
 	local initial
 	mkdir -p "${test_home}"
-	AISTACK_OPENCHAMBER_CONTEXT_FILE="/test/context.sh"
 	for initial in "" "existing" $'existing\n'; do
 		printf '%s' "${initial}" > "${test_home}/.bashrc"
 		{
 			[ -z "${initial}" ] || printf '%s\n' "existing"
 			printf '%s\n' '# >>> aistack-openchamber-connect >>>' 'case "${OPENCHAMBER_RUNTIME:-}" in' $'\tdesktop|web|ssh-remote)'
+			printf '\t\t[ -f %s ] && . %s\n' "$(shell_quote_posix "${AISTACK_GENERIC_CONTEXT_FILE}")" "$(shell_quote_posix "${AISTACK_GENERIC_CONTEXT_FILE}")"
 			printf '\t\t[ -f %s ] && . %s\n' "$(shell_quote_posix "${AISTACK_OPENCHAMBER_CONTEXT_FILE}")" "$(shell_quote_posix "${AISTACK_OPENCHAMBER_CONTEXT_FILE}")"
 			printf '%s\n' $'\t\t;;' 'esac' '# <<< aistack-openchamber-connect <<<'
 		} > "${BATS_TEST_TMPDIR}/expected"

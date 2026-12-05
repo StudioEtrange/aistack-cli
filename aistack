@@ -62,16 +62,16 @@ Options:
 	och : OpenChamber (Desktop, web or VS Code extension) - https://openchamber.dev/
 	och install [@version]              Install CLI/Web in the managed Node.js runtime (>=24.14).
 	och uninstall                       Uninstall CLI/Web, preserving upstream configuration and data.
-	och up [context folder] -- <options>         Start the native Web/PWA daemon with the AIStack UI password.
-	och down|status|logs|restart -- <options>  Native lifecycle commands (options forwarded).
+	och up <options>                    Start the native Web/PWA daemon protected by an auto generated UI password.
+	och down|status|logs|restart <options>  Native lifecycle commands (options forwarded).
 	och launch [context folder] -- <command>     Run any native OpenChamber command in the managed environment.
-	och connect	[<current|shell list>]  Connect OpenChamber to AIStack : OpenChamber Desktop, web and VS Code extension will use Opencode version managed by AIStack.
-										AIStack tools and runtime will be used in declared shell launched internaly by OpenChamber. Default value is "current" for current shell or a list of supported shells.
+	och connect	[<current|shell list>]  Connect OpenChamber Desktop, Web and VS Code to an AIStack-managed OpenCode installation.
+										AIStack tools and runtime will be used in any listed shell launched internaly by OpenChamber. Default value is "current" for current shell or a list of supported shells.
 	och disconnect						Disconnect OpenChamber from AIStack tools and runtimes.
 	och info							Print OpenChamber installation information and UI password.
 	och show-config						Show current OpenChamber configuration.
     och configure                       Configure OpenChamber with some default values. But do not fully reset all other existing config values. ('aistack och install' include configuration)
-    och reset                           Reset all OpenChamber configuration.
+    och reset                           Delete all OpenChamber configuration and data in OPENCHAMBER_DATA_DIR (default: ~/.config/openchamber).
 	och register [<current|shell list|vs>]          Register OpenChamber PATH into shell env search PATH. Default value is "current" for current shell or a list of supported shells or "vs" for VS Code integrated terminal env search PATH.
     och unregister [<all|current|shell list|vs>]      Unregister OpenChamber PATH from shell env PATH. Default value is "all" for all supported shells, "current" for current shell or a list of supported shells or "vs" for VS Code integrated terminal env search PATH.
 	----

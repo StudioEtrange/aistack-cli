@@ -12,35 +12,35 @@ case "${sub_command}" in
 		openchamber_uninstall
         openchamber_launcher_and_context_files_manage "delete"
 		;;
-	up|launch)
+	up|down|status|logs|restart|launch)
 		if openchamber_is_installed; then
-			local folder=
-			if [ -n "$1" ] && [ "$1" != "--" ]; then
-				folder="$1"
-				if [ -d "${folder}" ]; then
-					echo "change to context folder : ${folder}"
-					cd "${folder}" || exit 1
-					shift
-				else
-					echo "ERROR: Directory '${folder}' not found"
-					exit 1
+			if [ "${sub_command}" = "launch" ]; then
+				local folder=
+				if [ -n "$1" ] && [ "$1" != "--" ]; then
+					folder="$1"
+					if [ -d "${folder}" ]; then
+						echo "change to context folder : ${folder}"
+						cd "${folder}" || exit 1
+						shift
+					else
+						echo "ERROR: Directory '${folder}' not found"
+						exit 1
+					fi
 				fi
-			fi
-			[ "${1}" = "--" ] && shift
+				[ "${1}" = "--" ] && shift
 
-			if [ "${sub_command}" = "up" ]; then
-				openchamber_server_up "$@" || exit $?
+				openchamber_launch "$@" || exit $?
+
 			else
-				openchamber_launch "$@"
+				openchamber_server_"${sub_command}" "${@}" || exit $?
 			fi
 		else
 			echo "ERROR: openchamber is not installed"
 			exit 1
 		fi
 		;;
-	down|status|logs|restart)
-		openchamber_server_"${sub_command}" "${@}"
-		;;
+	
+		
 	configure)
         echo "Configuring openchamber"
         openchamber_settings_configure
