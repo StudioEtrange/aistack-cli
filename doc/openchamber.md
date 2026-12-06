@@ -47,7 +47,7 @@ Set OpenChamber to use OpenCode:
 ./aistack och connect
 ```
 
-Install a specific npm version:
+Install a specific version:
 
 ```bash
 ./aistack och install @1.18.0
@@ -65,32 +65,24 @@ AIStack automatically creates and uses an OpenChamber UI password:
 ./aistack och info
 ```
 
-The 12-character alphanumeric password is generated and written to `~/.config/openchamber/ui-password`, or under `OPENCHAMBER_DATA_DIR` when that variable is set. It is recreated after each successful OpenChamber installation and passed through `OPENCHAMBER_UI_PASSWORD`. Stop a running server before reinstalling, then start it again to apply the new password. `och up` and `och restart` reject a manual `--ui-password` option.
+The 12-character alphanumeric password is generated and written to `~/.config/openchamber/ui-password`, or under `OPENCHAMBER_DATA_DIR` when that variable is set. It is recreated after each successful OpenChamber installation and passed through `OPENCHAMBER_UI_PASSWORD`. Stop a running server before reinstalling, then start it again to apply the new password. `och up` and `och restart`.
 
 OpenChamber manages its own daemon, PID files, instance registry and logs through its native lifecycle commands:
 
 ```bash
-./aistack och status
-./aistack och logs
-./aistack och restart
-./aistack och down
-```
-
-Native OpenChamber options are forwarded:
-
-```bash
 ./aistack och status --json
 ./aistack och logs --no-follow
-./aistack och up  --port 3000
-./aistack och down --port 3000
+./aistack och up --host 0.0.0.0 --port 3300
+./aistack och down
+
+./aistack och launch -- startup status --json
 ```
 
-Run any OpenChamber command through the managed environment:
+
 
 ```bash
-./aistack och launch -- connect-url --qr
-./aistack och launch -- tunnel providers --json
-./aistack och launch -- startup status --json
+# generate a connection link, including password, for an openchamber client
+./aistack och launch -- connect-url --server http://$(hostname):3300
 ```
 
 Show installation information:

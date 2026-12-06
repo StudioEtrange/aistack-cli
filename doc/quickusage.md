@@ -11,6 +11,7 @@ Right to the point how-to
   - [Case 5 : use Playwright CLI to take screenshot of a website](#case-5--use-playwright-cli-to-take-screenshot-of-a-website)
   - [Case 6 : OpenCode + OpenAI](#case-6--opencode--openai)
   - [Case 7 : OpenChamber desktop + OpenCode + OpenAI](#case-7--openchamber-desktop--opencode--openai)
+  - [Case 7.5 : OpenChamber Server + OpenCode + OpenAI](#case-75--openchamber-server--opencode--openai)
   - [Case 8 : scan skills with NVIDIA skillspector + OpenAI](#case-8--scan-skills-with-nvidia-skillspector--openai)
   - [Case 9 : scan skills with Agent Skill Manager](#case-9--scan-skills-with-agent-skill-manager)
   - [Case 10 : scan skills with Cisco AI Skill Scanner + OpenAI](#case-10--scan-skills-with-cisco-ai-skill-scanner--openai)
@@ -223,11 +224,37 @@ opencode
 
 ## Case 7 : OpenChamber desktop + OpenCode + OpenAI
 
-_"I want to use OpenChamber Desktop with my installed OpenCode from AIStack and using my OpenAI subscription."_ _(see [Case 6 : OpenCode + OpenAI](#case-6--opencode--openai))_
+_"I want to use OpenChamber Desktop with my installed OpenCode from AIStack and using my OpenAI subscription."_ _(start with [Case 6 : OpenCode + OpenAI](#case-6--opencode--openai))_
 
 ```bash
 ./aistack och connect
 ```
+
+## Case 7.5 : OpenChamber Server + OpenCode + OpenAI
+
+_"I want to use OpenChamber in Web with my installed OpenCode from AIStack and using my OpenAI subscription."_ _(start with [Case 6 : OpenCode + OpenAI](#case-6--opencode--openai))_
+
+**_OpenChamber server installation_** :
+
+```bash
+./aistack och install
+./aistack och connect
+
+./aistack och up --host 0.0.0.0 --port 3300
+```
+
+**_OpenChamber Web UI_** :
+
+- Get password with `./aistack och info`
+- Open a web browser to http://hostname:3300
+
+**_OpenChamber Desktop connected to this server_** :
+
+- Generate a link including credentials
+```bash
+./aistack och launch -- connect-url --server http://$(hostname):3300
+```
+- Open OpenChamber Desktop parameters, remote instances, import link
 
 ## Case 8 : scan skills with NVIDIA skillspector + OpenAI
 
