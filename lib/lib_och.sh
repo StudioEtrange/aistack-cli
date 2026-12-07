@@ -1,3 +1,4 @@
+# TODO : keep server host and port used at launch
 
 openchamber_init() {
 	# openchamber specific variables
@@ -392,9 +393,6 @@ openchamber_server_up() {
 }
 openchamber_server_down() {
     openchamber_launch "stop" "${@}"
-}
-openchamber_server_restart() {
-	openchamber_launch "restart" "${@}"
 }
 openchamber_server_status() {
     openchamber_launch "status" "${@}"

@@ -12,7 +12,7 @@ case "${sub_command}" in
 		openchamber_uninstall
         openchamber_launcher_and_context_files_manage "delete"
 		;;
-	up|down|status|logs|restart|launch)
+	up|down|status|logs|launch)
 		if openchamber_is_installed; then
 			if [ "${sub_command}" = "launch" ]; then
 				local folder=

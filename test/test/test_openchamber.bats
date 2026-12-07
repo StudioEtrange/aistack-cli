@@ -138,7 +138,7 @@ och_test_prepare() {
 @test "openchamber lifecycle wrappers forward native options and exit status" {
 	och_test_prepare
 	local command native
-	for command in up down restart status logs; do
+	for command in up down status logs; do
 		native="${command}"
 		case "${command}" in up) native=serve ;; down) native=stop ;; esac
 		run "openchamber_server_${command}" --port 3000

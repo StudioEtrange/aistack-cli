@@ -52,6 +52,7 @@
   * add support for AISTACK_xxxx_TOOL_REQUIRED
 
 * problem with cpa_daemon_restart, we want to keep the same args used for up command. Store args in file ?
+* problem with openchamber server restart command :  we want to keep the same args used for up command => we deleted restart command for now
 
 * add a way to disable feature management in stella framework, to gain speed.
 

@@ -62,8 +62,8 @@ Options:
 	och : OpenChamber (Desktop, web or VS Code extension) - https://openchamber.dev/
 	och install [@version]              Install CLI/Web in the managed Node.js runtime (>=24.14).
 	och uninstall                       Uninstall CLI/Web, preserving upstream configuration and data.
-	och up <options>                    Start the native Web/PWA daemon protected by an auto generated UI password.
-	och down|status|logs|restart <options>  Native lifecycle commands (options forwarded).
+	och up <serve command options>                    Start the native Web/PWA daemon protected by an auto generated UI password.
+	och down|status|logs <stop|status|logs options>      Lifecycle commands.
 	och launch [context folder] -- <command>     Run any native OpenChamber command in the managed environment.
 	och connect	[<current|shell list>]  Connect OpenChamber Desktop, Web and VS Code to an AIStack-managed OpenCode installation.
 										AIStack tools and runtime will be used in any listed shell launched internaly by OpenChamber. Default value is "current" for current shell or a list of supported shells.

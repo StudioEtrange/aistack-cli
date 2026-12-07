@@ -65,7 +65,7 @@ AIStack automatically creates and uses an OpenChamber UI password:
 ./aistack och info
 ```
 
-The 12-character alphanumeric password is generated and written to `~/.config/openchamber/ui-password`, or under `OPENCHAMBER_DATA_DIR` when that variable is set. It is recreated after each successful OpenChamber installation and passed through `OPENCHAMBER_UI_PASSWORD`. Stop a running server before reinstalling, then start it again to apply the new password. `och up` and `och restart`.
+The 12-character alphanumeric password is generated and written to `~/.config/openchamber/ui-password`, or under `OPENCHAMBER_DATA_DIR` when that variable is set. It is recreated after each successful OpenChamber installation and passed through `OPENCHAMBER_UI_PASSWORD`. Stop a running server before reinstalling, then start it again to apply the new password. `och up`.
 
 OpenChamber manages its own daemon, PID files, instance registry and logs through its native lifecycle commands:
 
