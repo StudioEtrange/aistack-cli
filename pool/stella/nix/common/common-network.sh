@@ -659,6 +659,8 @@ __get_ip_from_interface() {
 	local _option="$3"
 	[ "$_mode" = "" ] && _mode="ipv4"
 
+	[ -z "${_if}" ] && return
+
 	#https://unix.stackexchange.com/a/407128
 	type ip >/dev/null 2>&1
 	if [ $? = 0 ]; then
@@ -673,7 +675,7 @@ __get_ip_from_interface() {
 			ipv6 )
 				if [ "$_option" = "STABLE" ]; then
 					# only global scope ipv6 adress (no local link, no temporary, no deprecated, no tentative, no dadfailed)
-					ip -6 -o addr show dev ${_if} scope global | grep -Ev 'mngtmpaddr|temporary|tentative|deprecated|dadfailed' | awk '{print $4}' | cut -d/ -f1 | xargs
+					ip -6 -o addr show dev ${_if} scope global 2>/dev/null | grep -Ev 'mngtmpaddr|temporary|tentative|deprecated|dadfailed' | awk '{print $4}' | cut -d/ -f1 | xargs
 				else
 					ip -6 addr show dev ${_if} 2>/dev/null | awk '/inet6 / {print $2}' | cut -d/ -f1 | xargs
 				fi
